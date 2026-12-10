@@ -1,0 +1,11 @@
+id,naam,email,telefoon,stad,saldo
+1,Jan Jansen,jan.jansen@example.test,+32470000001,Gent,1250.55
+2,Sofie Peeters,sofie.peeters@example.test,+32470000002,Antwerpen,842.10
+3,Mohammed El Amrani,mohammed.elamrani@example.test,+32470000003,Brussel,3310.00
+4,Emma De Vos,emma.devos@example.test,+32470000004,Brugge,75.25
+5,Lucas Maes,lucas.maes@example.test,+32470000005,Leuven,1999.99
+6,Nora Willems,nora.willems@example.test,+32470000006,Hasselt,560.40
+7,Tom Claes,tom.claes@example.test,+32470000007,Kortrijk,12040.00
+8,Fatima Haddad,fatima.haddad@example.test,+32470000008,Mechelen,330.00
+9,Daan Wouters,daan.wouters@example.test,+32470000009,Oostende,88.88
+10,Lina Janssens,lina.janssens@example.test,+32470000010,Namen,4521.75
