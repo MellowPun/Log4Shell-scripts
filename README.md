@@ -3,11 +3,6 @@
 Deze map bevat de bestanden om de **geïsoleerde testomgeving** van het Log4Shell-project
 (CVE-2021-44228) op te zetten en de proof-of-concept te demonstreren. Alles is bedoeld
 voor een **host-only lab**. Er wordt niets buiten het lab getest.
-
-> **Context:** schoolproject OLOD Ethical Hacking. Zie `../CLAUDE.md` en
-> `../EH_Projectopdracht.pdf` voor de volledige opdracht en `../NOG EEN KEER RUNBOOK.md`
-> voor het stappenplan van de demo.
-
 ## Labtopologie
 
 | Rol | IP | Draait |
