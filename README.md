@@ -14,6 +14,55 @@ voor een **host-only lab**. Er wordt niets buiten het lab getest.
 Netwerk: host-only `10.10.10.0/24`. Kali gebruikt `victim.lab` via `/etc/hosts`
 (de Host-header moet matchen met BunkerWeb `SERVER_NAME`).
 
+## Verkeersflow van de aanval
+
+```mermaid
+flowchart LR
+    subgraph KALI["Kali — aanvaller (10.10.10.20)"]
+        CURL["curl<br/>JNDI-payload in<br/>X-Api-Version header"]
+        LDAP["LDAP-server :1389<br/>ldap_rce_server.py"]
+        HTTP["HTTP-codebase :8000<br/>Exploit.class"]
+        EXFIL["exfil-ontvanger :9000<br/>exfil_receiver.py"]
+    end
+
+    subgraph VICTIM["Ubuntu-victim (10.10.10.10)"]
+        WAF["BunkerWeb WAF :8080<br/>ModSecurity + OWASP CRS"]
+        APP["victim-app<br/>Log4j 2.14.1 · JDK 8u181"]
+    end
+
+    SUR["Suricata (10.10.10.30)<br/>passieve mirror"]
+
+    CURL -->|"1 · HTTP-request met payload"| WAF
+    WAF -->|"2 · reverse proxy (indien niet geblokkeerd)"| APP
+    APP -->|"3 · JNDI lookup"| LDAP
+    LDAP -->|"4 · Reference → codebase-URL"| APP
+    APP -->|"5 · GET Exploit.class"| HTTP
+    APP -->|"6 · POST base64(klanten.csv)"| EXFIL
+
+    WAF -. "mirror: inbound HTTP" .-> SUR
+    APP -. "mirror: uitgaande LDAP-callback" .-> SUR
+```
+
+De flow in woorden:
+
+1. **Kali → WAF** — `curl` stuurt een request waarin de JNDI-payload in de
+   `X-Api-Version`-header zit.
+2. **WAF → app** — BunkerWeb proxyt door naar de kwetsbare app. Staat de rule engine op
+   blocking, dan wordt de request hier met een **403** tegengehouden en stopt de keten.
+3. **app → LDAP** — Log4j evalueert de `${jndi:ldap://...}`-lookup en verbindt met de
+   LDAP-server op Kali.
+4. **LDAP → app** — de server antwoordt met een `javaNamingReference` die naar de
+   HTTP-codebase wijst.
+5. **app → HTTP** — de app haalt `Exploit.class` op bij de codebase-server.
+6. **app → exfil** — het `static {}`-blok van de class leest `klanten.csv` uit de
+   container en POST't de base64-inhoud naar de exfil-ontvanger.
+
+> Let op: alleen de **inkomende** stap 1 loopt via de WAF. De uitgaande callbacks
+> (stappen 3, 5 en 6) verlaten de container rechtstreeks naar Kali en passeren BunkerWeb
+> niet — egress wordt in deze opstelling niet gefilterd. **Suricata** zit als passieve
+> mirror vóór de WAF en ziet zowel het inkomende HTTP-verkeer als de uitgaande
+> LDAP-callback, en alarmeert daarop.
+
 ## Files explained
 ### codebase/
 De Java-payload voor de RCE-stap. 
