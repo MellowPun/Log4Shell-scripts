@@ -81,6 +81,21 @@ def build_search_done(msg_id: int) -> bytes:
     return ber_tlv(0x30, ber_int(msg_id) + ber_tlv(0x65, body))
 
 
+def read_ber_len(data: bytes, pos: int) -> tuple[int, int]:
+    """Decodeert een BER-lengteveld dat op `pos` begint.
+
+    Geeft (lengte, start_van_de_waarde) terug. Korte vorm (< 0x80) is de byte
+    zelf; lange vorm (>= 0x80) heeft in de lage 7 bits het aantal lengte-bytes
+    dat volgt. Zo worden ook DN's van 128 tekens of langer juist geparsed.
+    """
+    ln_byte = data[pos]
+    if ln_byte < 0x80:
+        return ln_byte, pos + 1
+    n = ln_byte & 0x7F
+    ln = int.from_bytes(data[pos + 1 : pos + 1 + n], "big")
+    return ln, pos + 1 + n
+
+
 def parse_messages(data: bytes):
     """Parseert één of meer LDAPMessages uit de buffer en geeft (msg_id, tag, base_dn) terug."""
     results = []
@@ -88,35 +103,24 @@ def parse_messages(data: bytes):
     while i < len(data):
         if data[i] != 0x30:
             break
-        ln_byte = data[i + 1]
-        if ln_byte < 0x80:
-            ln = ln_byte
-            j = i + 2
-        else:
-            n = ln_byte & 0x7F
-            ln = int.from_bytes(data[i + 2 : i + 2 + n], "big")
-            j = i + 2 + n
+        ln, j = read_ber_len(data, i + 1)
         end = j + ln
         if end > len(data):
             break
 
         # messageID (INTEGER 0x02)
         if j < end and data[j] == 0x02:
-            id_len = data[j + 1]
-            msg_id = int.from_bytes(data[j + 2 : j + 2 + id_len], "big")
-            op_idx = j + 2 + id_len
+            id_len, id_start = read_ber_len(data, j + 1)
+            msg_id = int.from_bytes(data[id_start : id_start + id_len], "big")
+            op_idx = id_start + id_len
             if op_idx < end:
                 op_tag = data[op_idx]
                 base_dn = ""
                 if op_tag == 0x63:  # SearchRequest
-                    op_ln_b = data[op_idx + 1]
-                    if op_ln_b < 0x80:
-                        sr_start = op_idx + 2
-                    else:
-                        sr_start = op_idx + 2 + (op_ln_b & 0x7F)
+                    _, sr_start = read_ber_len(data, op_idx + 1)
                     if sr_start < end and data[sr_start] == 0x04:
-                        dn_len = data[sr_start + 1]
-                        base_dn = data[sr_start + 2 : sr_start + 2 + dn_len].decode(
+                        dn_len, dn_start = read_ber_len(data, sr_start + 1)
+                        base_dn = data[dn_start : dn_start + dn_len].decode(
                             "utf-8", errors="replace"
                         )
                 results.append((msg_id, op_tag, base_dn))
